@@ -39,14 +39,20 @@ jobs:
 
       - name: Gabung model terpecah (.glb.partNN)
         run: |
-          # File >25 MB tidak bisa diunggah lewat web, jadi diunggah per bagian: EMA_*.glb.part00, part01, ...
+          # File >25 MB tidak bisa diunggah lewat web, jadi dipecah: ema.glb.part00, part01, ...
+          # Sumber 1: di dalam zip aset (models/ema.glb.partNN). Sumber 2: di root repo (EMA_*.glb.partNN).
           dest=work/DeadHollow/app/src/main/assets/models
           mkdir -p "$dest"
-          if ls EMA_*.glb.part* > /dev/null 2>&1; then
+          if ls "$dest"/ema.glb.part* > /dev/null 2>&1; then
+            cat "$dest"/ema.glb.part* > "$dest/ema.glb.new"
+            rm -f "$dest"/ema.glb.part*
+            rm -f "$dest/ema.glb"; mv "$dest/ema.glb.new" "$dest/ema.glb"
+            echo "Ema digabung dari bagian di zip aset"
+          elif ls EMA_*.glb.part* > /dev/null 2>&1; then
             cat EMA_*.glb.part* > "$dest/ema.glb"
-            echo "Ema digabung dari bagian:"; ls -la EMA_*.glb.part*
+            echo "Ema digabung dari bagian di root repo:"; ls -la EMA_*.glb.part*
           else
-            echo "Tidak ada bagian EMA_*.glb.part*; memakai ema.glb yang sudah ada"
+            echo "Tidak ada bagian ema.glb.part*; memakai ema.glb yang sudah ada"
           fi
           ls -la "$dest"
 
