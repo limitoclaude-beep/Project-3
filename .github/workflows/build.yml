@@ -1,0 +1,71 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Ekstrak proyek dari ZIP terbaru
+        run: |
+          zip=$(ls DeadHollow-M*.zip | sort -V | tail -1)
+          echo "Memakai kode: $zip"
+          mkdir -p work
+          unzip -q "$zip" -d work
+          # Aset (model, dll.) ada di ZIP terpisah yang cukup diunggah sekali.
+          for a in DeadHollow-Assets-*.zip; do
+            if [ -f "$a" ]; then echo "Memakai aset: $a"; unzip -q -o "$a" -d work; fi
+          done
+          ls work
+
+      - name: Salin model karakter (.glb) ke assets
+        run: |
+          dest=work/DeadHollow/app/src/main/assets/models
+          mkdir -p "$dest"
+          ema=$(ls *.glb models/*.glb 2>/dev/null | grep -i 'ema' | head -1 || true)
+          zom=$(ls *.glb models/*.glb 2>/dev/null | grep -i 'zombie' | head -1 || true)
+          if [ -n "$ema" ]; then cp "$ema" "$dest/ema.glb"; echo "Ema: $ema"; else echo "PERINGATAN: .glb Ema tidak ditemukan"; fi
+          if [ -n "$zom" ]; then cp "$zom" "$dest/zombie.glb"; echo "Zombie: $zom"; else echo "PERINGATAN: .glb zombie tidak ditemukan"; fi
+          ls -la "$dest"
+
+      - name: Gabung model terpecah (.glb.partNN)
+        run: |
+          # File >25 MB tidak bisa diunggah lewat web, jadi diunggah per bagian: EMA_*.glb.part00, part01, ...
+          dest=work/DeadHollow/app/src/main/assets/models
+          mkdir -p "$dest"
+          if ls EMA_*.glb.part* > /dev/null 2>&1; then
+            cat EMA_*.glb.part* > "$dest/ema.glb"
+            echo "Ema digabung dari bagian:"; ls -la EMA_*.glb.part*
+          else
+            echo "Tidak ada bagian EMA_*.glb.part*; memakai ema.glb yang sudah ada"
+          fi
+          ls -la "$dest"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Install NDK, CMake, platform
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "ndk;27.0.12077973" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Build debug APK
+        working-directory: work/DeadHollow
+        run: gradle assembleDebug --stacktrace
+
+      - name: Unggah APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeadHollow-debug-apk
+          path: work/DeadHollow/app/build/outputs/apk/debug/*.apk
