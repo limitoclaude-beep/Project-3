@@ -56,6 +56,31 @@ jobs:
           fi
           ls -la "$dest"
 
+      - name: Encode tekstur lingkungan ke ASTC (resolusi tetap 2K)
+        continue-on-error: true
+        run: |
+          # Gagal di sini TIDAK menggagalkan build: game otomatis memakai JPG 2K mentah (lebih berat di GPU).
+          assets=work/DeadHollow/app/src/main/assets
+          ok=0
+          (
+            set -e
+            git clone --depth 1 --branch 5.7.1 https://github.com/ARM-software/astc-encoder astc-src
+            cmake -S astc-src -B astc-build -DCMAKE_BUILD_TYPE=Release -DASTCENC_ISA_NATIVE=ON -DASTCENC_CLI=ON
+            cmake --build astc-build -j4
+            bin=$(find astc-build -type f -name 'astcenc-*' -perm -u+x | head -1)
+            echo "astcenc: $bin"
+            python3 -m venv .venv
+            .venv/bin/pip install --quiet pillow numpy
+            .venv/bin/python work/DeadHollow/tools/encode_env_astc.py "$assets" "$bin"
+          ) && ok=1
+          if [ "$ok" = "1" ]; then
+            echo "ASTC siap:"; ls -la "$assets/env/astc"
+          else
+            echo "PERINGATAN: encode ASTC gagal; memakai JPG mentah"
+            rm -rf "$assets/env/astc"
+            exit 1
+          fi
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
