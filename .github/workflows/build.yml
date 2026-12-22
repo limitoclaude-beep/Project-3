@@ -81,6 +81,11 @@ jobs:
             exit 1
           fi
 
+      - name: Samakan waktu berkas (hindari ninja "still dirty")
+        run: |
+          # Berkas di ZIP bisa bertanda waktu "di masa depan" (zona waktu beda) -> CMake/ninja mengulang tanpa henti.
+          find work -exec touch {} +
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
